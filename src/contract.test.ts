@@ -23,6 +23,18 @@ after(async () => {
 });
 
 test("events filter before paginating and validate the query", async () => {
+    const defaultResponse = await fetch(`${baseUrl}/v1/events`);
+    const defaultPage = await defaultResponse.json() as {
+        data: unknown[];
+        page: number;
+        limit: number;
+        total: number;
+    };
+    assert.equal(defaultResponse.status, 200);
+    assert.equal(defaultPage.page, 1);
+    assert.equal(defaultPage.limit, 20);
+    assert.equal(defaultPage.total, 4);
+
     const query = new URLSearchParams({ venue: "Main Hall", page: "2", limit: "1" });
     const response = await fetch(`${baseUrl}/v1/events?${query}`);
     const page = await response.json() as { data: unknown[]; total: number };
@@ -36,8 +48,48 @@ test("events filter before paginating and validate the query", async () => {
     assert.equal(emptyResponse.status, 200);
     assert.deepEqual(emptyPage.data, []);
 
-    assert.equal((await fetch(`${baseUrl}/v1/events?limit=101`)).status, 400);
-    assert.equal((await fetch(`${baseUrl}/v1/events?page=nope`)).status, 400);
+    for (const invalidQuery of [
+        "page=nope",
+        "page=0",
+        "page=-1",
+        "limit=nope",
+        "limit=0",
+        "limit=101",
+    ]) {
+        assert.equal((await fetch(`${baseUrl}/v1/events?${invalidQuery}`)).status, 400);
+    }
+});
+
+test("event filters are exact, inclusive, and combinable", async () => {
+    const exactVenue = await fetch(`${baseUrl}/v1/events?venue=main%20hall`);
+    const exactVenuePage = await exactVenue.json() as { total: number };
+    assert.equal(exactVenuePage.total, 0);
+
+    const from = encodeURIComponent("2026-10-02T18:00:00Z");
+    const fromResponse = await fetch(`${baseUrl}/v1/events?from=${from}`);
+    const fromPage = await fromResponse.json() as { total: number };
+    assert.equal(fromPage.total, 2);
+
+    const to = encodeURIComponent("2026-09-21T18:00:00Z");
+    const toResponse = await fetch(`${baseUrl}/v1/events?to=${to}`);
+    const toPage = await toResponse.json() as { total: number };
+    assert.equal(toPage.total, 2);
+
+    const combined = new URLSearchParams({
+        venue: "Main Hall",
+        from: "2026-10-02T18:00:00Z",
+        to: "2026-10-02T18:00:00Z",
+        page: "1",
+        limit: "1",
+    });
+    const combinedResponse = await fetch(`${baseUrl}/v1/events?${combined}`);
+    const combinedPage = await combinedResponse.json() as {
+        data: unknown[];
+        total: number;
+    };
+    assert.equal(combinedResponse.status, 200);
+    assert.equal(combinedPage.total, 1);
+    assert.equal(combinedPage.data.length, 1);
 });
 
 test("booking endpoints create, reject duplicates, retrieve, and cancel", async () => {
@@ -67,7 +119,15 @@ test("booking endpoints create, reject duplicates, retrieve, and cancel", async 
     assert.equal(cancelResponse.status, 200);
     assert.equal(cancelled.status, "CANCELLED");
 
+    const retainedResponse = await fetch(`${baseUrl}/v1/bookings/${booking.id}`);
+    const retained = await retainedResponse.json() as Booking;
+    assert.equal(retainedResponse.status, 200);
+    assert.equal(retained.status, "CANCELLED");
+
     assert.equal((await fetch(`${baseUrl}/v1/bookings/missing`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/v1/bookings/missing`, {
+        method: "DELETE",
+    })).status, 404);
 });
 
 test("booking input is strict and malformed JSON is a 400", async () => {

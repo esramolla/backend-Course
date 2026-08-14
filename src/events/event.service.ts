@@ -3,7 +3,7 @@ import type { Event } from "../domain.ts";
 import type { ListEventsQuery } from "./event.schemas.ts";
 
 const events = new Map<string, Event>(
-    (eventsSeed as Event[]).map((event) => [event.id, event])
+    eventsSeed.map((event) => [event.id, event])
 );
 
 export interface EventPage {
