@@ -1,28 +1,54 @@
 ## What I built
 
-- Added the layered in-memory `/v1/bookings` API with create, get, and cancellation operations.
-- Enforced unknown-event, duplicate-booking, and confirmed-capacity rules in the booking service.
-- Added strict request validation so clients cannot supply `userId`.
-- Added pagination and combinable venue/date filtering to `GET /v1/events`.
-- Kept all failures in the shared `{ "error": "...", "details": ... }` error path.
-- Added contract tests covering validation, 404s, both 409 rules, cancellation, pagination, and filtering.
+- Moved Events and Bookings from in-memory Maps to PostgreSQL through Prisma services.
+- Preserved Event CRUD, pagination, and venue/date filtering with database-side queries.
+- Added Serializable booking creation, confirmed-only capacity counting, soft cancellation, same-row rebooking, P2002 mapping, and bounded P2034 retries.
+- Added an idempotent seed, capacity-5 fixture, and reconstructed twenty-request concurrency proof.
+- Added query logging and a `(userId, createdAt DESC)` bookings-by-user index.
 
-## How to run it
+## How to run
 
 ```bash
 npm install
+cp .env.example .env
+docker compose up -d
+npx prisma generate
+npx prisma migrate dev
+npx prisma db seed
 npm run typecheck
 npm run lint
 npm test
 npm run dev
 ```
 
-The API listens on `http://localhost:3000`.
+In a second terminal, run `npm run parallel-bookings` after reseeding. `eventify` is the Prisma application database; `sandbox` is only for raw-SQL exercises.
 
-## AI use and review
+## Concurrency proof
 
-I used AI to brainstorm the implementation plan, scaffold the Events and Bookings layers, and propose contract tests. One concrete issue in the AI's first pass was that it only recognized our own `HttpError` in the error middleware, so malformed JSON from Express's body parser returned a `500`. I caught that with an HTTP smoke test and added a guarded client-error path plus a regression test that requires malformed JSON to return `400` without exposing a stack trace.
+Not captured yet — run the proof with Docker and paste the actual status tally here. Only write `201: 5`, `409: 15` if that is the observed result.
+
+## PostgreSQL confirmation
+
+Not captured yet — paste the actual confirmed-count query output here.
+
+## Index proof
+
+### Before
+
+Not captured yet — paste the actual `EXPLAIN ANALYZE` plan here.
+
+### After
+
+Not captured yet — paste the actual `EXPLAIN ANALYZE` plan here.
+
+### Your interpretation
+
+Rewrite two sentences in your own words after inspecting both real plans. Consider whether PostgreSQL used a sequential, bitmap, or index scan; whether the compound index removed a separate sort; and whether the small seed influenced the planner.
+
+## AI usage
+
+AI helped reconstruct the unavailable starter, configure Prisma 7, move persistence into services, and build the transaction and verification scripts. One real issue caught during review was that copying the supplied SQL through PowerShell initially double-encoded punctuation; it was recopied through a base64-safe path and compared line-for-line with the attachment.
 
 ## Exit ticket
 
-When Session 3 swaps the in-memory Map for Postgres, the controllers do not change because they only translate validated HTTP input/output and delegate storage and business rules through the service boundary.
+Rewrite this as one sentence in your own words: concurrent requests could read the same available-capacity state before either insert committed; Serializable isolation prevents both conflicting views from committing, and retrying the whole transaction rechecks committed capacity.
