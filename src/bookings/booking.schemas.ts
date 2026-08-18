@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 export const createBookingSchema = z.strictObject({
-    eventId: z.string().trim().min(1),
+    eventId: z.uuid(),
 });
 
 export const bookingIdSchema = z.strictObject({
-    id: z.string().trim().min(1),
+    id: z.uuid(),
 });
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;

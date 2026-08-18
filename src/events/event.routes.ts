@@ -1,8 +1,22 @@
 import { Router } from "express";
-import { validateQuery } from "../middleware/validate.ts";
-import { listEvents } from "./event.controller.ts";
-import { listEventsQuerySchema } from "./event.schemas.ts";
+import { validate, validateQuery } from "../middleware/validate.ts";
+import * as eventController from "./event.controller.ts";
+import {
+    createEventSchema,
+    eventIdSchema,
+    listEventsQuerySchema,
+    updateEventSchema,
+} from "./event.schemas.ts";
 
 export const eventRouter = Router();
 
-eventRouter.get("/", validateQuery(listEventsQuerySchema), listEvents);
+eventRouter.post("/", validate(createEventSchema), eventController.createEvent);
+eventRouter.get("/", validateQuery(listEventsQuerySchema), eventController.listEvents);
+eventRouter.get("/:id", validate(eventIdSchema, "params"), eventController.getEvent);
+eventRouter.patch(
+    "/:id",
+    validate(eventIdSchema, "params"),
+    validate(updateEventSchema),
+    eventController.updateEvent
+);
+eventRouter.delete("/:id", validate(eventIdSchema, "params"), eventController.deleteEvent);

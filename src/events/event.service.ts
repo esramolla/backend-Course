@@ -1,36 +1,73 @@
-import eventsSeed from "../../data/events.json" with { type: "json" };
-import type { Event } from "../domain.ts";
+import { prisma } from "../database/prisma.ts";
+import { HttpError } from "../errors/http-error.ts";
+import { Prisma } from "../generated/prisma/client.ts";
+import type { CreateEventInput, EventIdParams, UpdateEventInput } from "./event.schemas.ts";
 import type { ListEventsQuery } from "./event.schemas.ts";
 
-const events = new Map<string, Event>(
-    eventsSeed.map((event) => [event.id, event])
-);
-
 export interface EventPage {
-    data: Event[];
+    data: Awaited<ReturnType<typeof prisma.event.findMany>>;
     page: number;
     limit: number;
     total: number;
 }
 
-export function listEvents(query: ListEventsQuery): EventPage {
-    const filtered = [...events.values()].filter((event) => {
-        if (query.venue !== undefined && event.venue !== query.venue) return false;
-        if (query.from !== undefined && event.startsAt < query.from) return false;
-        if (query.to !== undefined && event.startsAt > query.to) return false;
-        return true;
-    });
-
-    const start = (query.page - 1) * query.limit;
+export async function listEvents(query: ListEventsQuery): Promise<EventPage> {
+    const where: Prisma.EventWhereInput = {
+        venue: query.venue,
+        startsAt: {
+            gte: query.from === undefined ? undefined : new Date(query.from),
+            lte: query.to === undefined ? undefined : new Date(query.to),
+        },
+    };
+    const skip = (query.page - 1) * query.limit;
+    const [data, total] = await prisma.$transaction([
+        prisma.event.findMany({ where, skip, take: query.limit, orderBy: { startsAt: "asc" } }),
+        prisma.event.count({ where }),
+    ]);
 
     return {
-        data: filtered.slice(start, start + query.limit),
+        data,
         page: query.page,
         limit: query.limit,
-        total: filtered.length,
+        total,
     };
 }
 
-export function findEvent(id: string): Event | undefined {
-    return events.get(id);
+export async function createEvent(input: CreateEventInput, organizerId: string) {
+    return prisma.event.create({
+        data: {
+            ...input,
+            startsAt: new Date(input.startsAt),
+            organizerId,
+        },
+    });
+}
+
+export async function getEvent(id: EventIdParams["id"]) {
+    const event = await prisma.event.findUnique({ where: { id } });
+    if (!event) throw new HttpError(404, "Event not found");
+    return event;
+}
+
+export async function updateEvent(id: string, input: UpdateEventInput) {
+    await getEvent(id);
+    return prisma.event.update({
+        where: { id },
+        data: {
+            ...input,
+            startsAt: input.startsAt === undefined ? undefined : new Date(input.startsAt),
+        },
+    });
+}
+
+export async function deleteEvent(id: string): Promise<void> {
+    await getEvent(id);
+    try {
+        await prisma.event.delete({ where: { id } });
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+            throw new HttpError(409, "Event has bookings and cannot be deleted");
+        }
+        throw error;
+    }
 }
