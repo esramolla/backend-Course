@@ -1,63 +1,93 @@
 # Eventify
 
-The event booking API you build across this course. This template ships the
-project skeleton - strict TypeScript config, ESLint, editor settings - so
-Session 1 starts at the interesting part: writing the server.
+Eventify is the course event-booking API. Session 3 persists Events, Users, and
+Bookings in PostgreSQL through Prisma 7 and protects booking capacity with a
+Serializable transaction.
 
 ## Prerequisites
 
-Check these off before Session 1 (they match the course pre-work email):
+- Node.js 24 and npm 11
+- Docker Desktop with Docker Compose
 
-- [ ] **Node 24 LTS** - check with `node --version` (must print `v24.x`).
-      Node 20 is EOL and Node 22 will not run this course's TypeScript setup.
-- [ ] **npm 11** - ships with Node 24; check with `npm --version`.
-- [ ] **Git** installed and a **GitHub account** you can push to.
-- [ ] **VS Code** with the **GitHub Copilot** extension (free tier is fine).
-      Students: start GitHub Education verification now - Copilot Pro is free
-      for verified students, but approval takes days.
-
-## Setup
+## Fresh-clone setup
 
 ```bash
-# 1. Create YOUR repo from this template on GitHub ("Use this template"),
-#    name it eventify, then clone it:
-git clone https://github.com/<your-username>/eventify.git
-cd eventify
-
-# 2. Install dev tooling (TypeScript, ESLint):
 npm install
-
-# 3. Create your local env file (never committed):
 cp .env.example .env
+docker compose up -d
+npx prisma generate
+npx prisma migrate dev
+npx prisma db seed
+npm run dev
 ```
 
-There is no server yet - you write `src/server.ts` in Session 1's project
-block. Once it exists, the scripts below are your daily loop.
+On Windows PowerShell, use `Copy-Item .env.example .env` and `npm.cmd` /
+`npx.cmd` if script execution policy blocks the PowerShell shims.
 
-## Scripts
+The API listens on `http://localhost:3000`. The seed prints the capacity-5
+event id and twenty attendee ids used by the concurrency fixture.
 
-**`npm run dev`** - runs `node --watch --env-file=.env src/server.ts`.
-Node 24 runs TypeScript directly by stripping types and restarts on save - no
-nodemon, no tsx, no build step.
+## Two databases, two purposes
 
-**`npm run typecheck`** - runs `tsc --noEmit`.
-Node strips types without checking them, so a green `dev` proves nothing -
-this is the real gate; run it before every commit.
+- `eventify` is the application database. Prisma migrations manage its quoted
+  `"User"`, `"Event"`, and `"Booking"` tables.
+- `sandbox` is the raw-SQL teaching database created by
+  `session-3-sandbox-seed.sql`. Its snake_case tables are not used by the API.
 
-**`npm run lint`** - runs ESLint (flat config, typescript-eslint) over the
-project. Preconfigured from day one; CI starts enforcing it in Session 6.
+```bash
+docker compose exec postgres psql -U eventify -d eventify
+docker compose exec postgres psql -U eventify -d sandbox
+```
 
-## Homework is submitted as a Pull Request
+Redis is included for later sessions but is not used by Session 3 code.
 
-Every session's homework lands as **one PR** to your own `eventify` repo:
+## Verification
 
-1. Branch from `main` (e.g. `session-1`), commit in logical steps.
-2. Open a PR whose description covers: what you built, how to run it, and
-   which parts were AI-assisted plus how you verified them. A classmate
-   should be able to run your server from the description alone.
-3. Merge only when `npm run typecheck` and `npm run lint` pass.
+```bash
+npm run typecheck
+npm run lint
+npm test
+```
 
-**The ownership rule:** AI writes with you, but you own every line you ship.
-At the start of each session one function from someone's PR is picked at
-random and its author walks the class through it, line by line. Any function
-in your PR can be that function.
+The database-backed tests assume migrations and the seed have already run.
+Run the seed immediately before the concurrency proof so its dedicated event
+starts empty:
+
+```bash
+npx prisma db seed
+npm run dev
+# In a second terminal:
+npm run parallel-bookings
+```
+
+Session 3 temporarily uses the validated `x-user-id` request header so the
+proof can send twenty distinct users without putting `userId` in the strict
+request body. Session 4 authentication replaces this development identity
+bridge.
+
+Confirm the result in the application database:
+
+```sql
+SELECT status, COUNT(*)
+FROM "Booking"
+WHERE "eventId" = '00000000-0000-7000-8000-000000000205'
+GROUP BY status;
+```
+
+The `CONFIRMED` count must never exceed five.
+
+## Bookings-by-user index proof
+
+The application query implemented by `listBookingsByUser` is equivalent to:
+
+```sql
+SELECT *
+FROM "Booking"
+WHERE "userId" = '<seeded-user-id>'
+ORDER BY "createdAt" DESC;
+```
+
+Migration `20260818091000_add_booking_user_created_at_index` adds an index on
+`("userId", "createdAt" DESC)`. Capture `EXPLAIN ANALYZE` for the identical
+query before and after that migration. Report the planner's real choice even
+if the small development dataset makes a sequential scan cheaper.

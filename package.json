@@ -11,18 +11,25 @@
     "dev": "node --watch --env-file=.env src/server.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "echo \"No tests yet - Vitest arrives in Session 6\" && exit 0"
+    "test": "node --test src/contract.test.ts",
+    "parallel-bookings": "node scripts/parallel-bookings.ts"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^24.5.0",
+    "@types/pg": "^8.23.1",
     "eslint": "^9.30.0",
+    "prisma": "^7.9.1",
     "tsx": "^4.23.12",
     "typescript": "^5.9.0",
     "typescript-eslint": "^8.40.0"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.9.1",
+    "@prisma/client": "^7.9.1",
+    "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "pg": "^8.23.0",
     "zod": "^4.4.3"
   }
 }

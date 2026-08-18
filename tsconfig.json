@@ -23,5 +23,5 @@
 
     "outDir": "dist"
   },
-  "include": ["src"]
+  "include": ["src", "prisma/**/*.ts", "scripts/**/*.ts", "prisma.config.ts"]
 }
